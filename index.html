@@ -28,7 +28,7 @@ th button{border:0;background:none;padding:0;font-weight:600}
 td.d{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;white-space:nowrap;margin-right:4px}
 .ok{color:var(--ok);background:var(--okb)}.pend{color:var(--wa);background:var(--wab)}.novo{color:var(--an);background:var(--anb)}
-td input{width:180px;padding:4px 8px}
+td input{width:180px;padding:4px 8px}button.mini{font-size:12px;padding:3px 8px;margin-top:6px;white-space:nowrap}
 dialog{background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:14px;width:min(600px,92vw);padding:18px}
 #login{max-width:320px;margin:12vh auto;display:grid;gap:10px}#app[hidden],#login[hidden],button[hidden]{display:none}
 dialog::backdrop{background:#0008}textarea{width:100%;box-sizing:border-box}
@@ -54,7 +54,7 @@ dialog::backdrop{background:#0008}textarea{width:100%;box-sizing:border-box}
 </div>
 <div class="tw"><table><thead><tr><th>Processo</th><th>Situação</th><th>Importador</th><th><button type="button" data-o="previsao">Previsão ↕</button></th><th><button type="button" data-o="chegada">Chegada ↕</button></th><th><button type="button" data-o="abertura">Abertura ↕</button></th><th>House / Master</th><th>Descrição</th><th>Anotação</th></tr></thead><tbody id="tb"></tbody></table></div>
 <p class="mut" id="vazio"></p>
-<p class="mut">Pendente = processo sem NCM no relatório Follow-Up. Modal pela referência: AI aéreo, MI marítimo, MR rodoviário. Digitado = já tem NCM. Aberto recente = aberto hoje ou nos 3 dias anteriores. Processos abertos há mais de 3 meses ficam escondidos no filtro “antigos”; a busca encontra todos.</p>
+<p class="mut">A digitar = processo sem NCM no relatório Follow-Up. Pendente = marcado à mão para sair da lista principal; escreva o motivo na anotação. Modal pela referência: AI aéreo, MI marítimo, MR rodoviário. Digitado = já tem NCM. Aberto recente = aberto hoje ou nos 3 dias anteriores. Processos abertos há mais de 3 meses ficam escondidos no filtro “antigos”; a busca encontra todos.</p>
 <dialog id="dlg">
 <h1>Atualizar lista</h1>
 <p>No SigraWeb, gere o relatório <b>Follow-Up</b>. Depois escolha o Excel exportado, ou selecione a tabela inteira (com o cabeçalho), copie e cole abaixo.</p>
@@ -73,7 +73,7 @@ const SUPABASE_URL="https://dcjekkjcontodoyyuudf.supabase.co";
 const SUPABASE_KEY="sb_publishable_l-c1r0Llb_2or2PHB3ON5g_JZkbQafu"; // NUNCA use a service_role/secret
 const $=id=>document.getElementById(id);
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-let papel=null,dados=[],notas={},meta=null,filtro="pend",modal="Aéreo",confirmar="",lido=false;
+let papel=null,dados=[],notas={},espera={},meta=null,filtro="pend",modal="Aéreo",confirmar="",lido=false;
 const z=n=>String(n).padStart(2,"0");
 const recente=p=>{if(!p.abertura)return false;const h=new Date();h.setHours(0,0,0,0);return (h-new Date(p.abertura.slice(0,10)+"T00:00"))/864e5<=3};
 const MODAIS=["Aéreo","Marítimo","Rodoviário","Todos"];
@@ -82,8 +82,8 @@ const doModal=()=>dados.filter(p=>modal==="Todos"||modalDe(p)===modal);
 function abas(){const A=$("modais");A.textContent="";for(const m of MODAIS){const n=dados.filter(p=>ativo(p)&&(m==="Todos"||modalDe(p)===m)).length;if(m==="Rodoviário"&&!n)continue;const b=el("button",m+" ("+n+")");b.type="button";b.setAttribute("aria-pressed",m===modal);b.onclick=()=>{modal=m;desenhar()};A.append(b)}}
 const corte=()=>{const d=new Date();d.setMonth(d.getMonth()-3);return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())};
 const antigo=p=>!!p.abertura&&p.abertura.slice(0,10)<corte();
-const ativo=p=>!p.fora&&!antigo(p);
-const F={pend:["pendentes de digitação",p=>ativo(p)&&!p.ncm],urg:["já chegaram sem digitar",p=>ativo(p)&&!p.ncm&&p.chegada],rec:["abertos recentemente",p=>ativo(p)&&recente(p)],ok:["já digitados",p=>ativo(p)&&p.ncm],todos:["todos os ativos",ativo],antigos:["antigos (+3 meses)",p=>!p.fora&&antigo(p)],fora:["saíram do relatório",p=>p.fora]};
+const ativo=p=>!p.fora&&!antigo(p)&&!espera[p.id];
+const F={pend:["a digitar",p=>ativo(p)&&!p.ncm],urg:["já chegaram sem digitar",p=>ativo(p)&&!p.ncm&&p.chegada],rec:["abertos recentemente",p=>ativo(p)&&recente(p)],ok:["já digitados",p=>ativo(p)&&p.ncm],todos:["todos os ativos",ativo],espera:["marcados como pendentes",p=>!!espera[p.id]],antigos:["antigos (+3 meses)",p=>!p.fora&&antigo(p)&&!espera[p.id]],fora:["saíram do relatório",p=>p.fora]};
 const br=d=>d?d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4):"–";
 function el(t,x,c){const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
 function kpis(){const K=$("kpis");K.textContent="";for(const k in F){const b=el("button");b.type="button";b.setAttribute("aria-pressed",k===filtro);b.append(el("b",doModal().filter(F[k][1]).length),el("span",F[k][0],"mut"));b.onclick=()=>{filtro=k;desenhar()};K.append(b)}}
@@ -97,15 +97,22 @@ function desenhar(){
  T.textContent="";
  for(const p of v){
   const r=el("tr"),s=el("td");
-  s.append(el("span",p.ncm?"Digitado":"Pendente","tag "+(p.ncm?"ok":"pend")));if(recente(p))s.append(el("span","Recente","tag novo"));if(antigo(p))s.append(el("span","Antigo","tag pend"));if(p.fora)s.append(el("span","Saiu do relatório","tag pend"));
+  s.append(el("span",p.ncm?"Digitado":"A digitar","tag "+(p.ncm?"ok":"pend")));if(espera[p.id])s.append(el("span","Pendente","tag pend"));if(recente(p))s.append(el("span","Recente","tag novo"));if(antigo(p))s.append(el("span","Antigo","tag pend"));if(p.fora)s.append(el("span","Saiu do relatório","tag pend"));
+  if(papel==="editor"){const m=el("button",espera[p.id]?"Voltar à lista":"Deixar pendente","mini");m.type="button";m.onclick=()=>marcar(p,!espera[p.id],m);const d=el("div");d.append(m);s.append(d)}
   const hm=el("td",p.house||"–");if(p.master)hm.append(el("div",p.master,"mut"));
   const ab=el("td",br(p.abertura),"d");if(p.abertura&&p.abertura.length>10)ab.append(el("div",p.abertura.slice(11),"mut"));
   const n=el("td"),i=el("input");i.disabled=papel!=="editor";i.value=notas[p.id]||"";i.dataset.id=p.id;i.setAttribute("aria-label","Anotação de "+p.ref);
   i.onchange=async()=>{const {error}=await sb.from("anotacoes").upsert({ref:p.ref,texto:i.value,em:new Date().toISOString()});if(error){i.value=notas[p.id]||"";$("vazio").textContent="Não foi possível salvar a anotação."}else notas[p.id]=i.value};
-  i.onblur=()=>setTimeout(desenhar,0);n.append(i);
+  i.onblur=()=>setTimeout(desenhar,300);n.append(i);
   r.append(el("td",p.ref,"d"),s,el("td",p.importador),el("td",br(p.previsao),"d"),el("td",br(p.chegada),"d"),ab,hm,el("td",p.obs||"–"),n);T.append(r);
  }
  $("vazio").textContent=v.length?"":(lido?"Nenhum processo neste filtro.":"Carregando…");
+}
+async function marcar(p,sim,botao){
+ botao.disabled=true;
+ const {error}=await sb.from("anotacoes").upsert({ref:p.ref,pendente:sim,em:new Date().toISOString()});
+ if(error){botao.disabled=false;$("vazio").textContent="Não foi possível salvar. Rodou o marcar-pendente.sql?";return}
+ espera[p.id]=sim;desenhar();
 }
 function data(v,hora){
  if(v instanceof Date){const d=new Date(v.getTime()+1000);return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())+(hora?" "+z(d.getHours())+":"+z(d.getMinutes()):"")}
@@ -150,14 +157,14 @@ async function carregar(){
   const [ps,as,u]=await Promise.all([tudo("processos"),tudo("anotacoes"),sb.from("atualizacoes").select("em,por").order("id",{ascending:false}).limit(1)]);
   if(u.error)throw u.error;
   dados=ps.map(p=>({...p,id:p.ref,abertura:(p.abertura||"").replace("T"," ").slice(0,16),previsao:p.previsao||"",chegada:p.chegada||""}));
-  notas=Object.fromEntries(as.map(a=>[a.ref,a.texto]));
+  notas=Object.fromEntries(as.map(a=>[a.ref,a.texto]));espera=Object.fromEntries(as.map(a=>[a.ref,!!a.pendente]));
   const x=u.data[0];meta=x?{em:new Date(x.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})+" por "+x.por}:null;
   lido=true;desenhar();
  }catch(e){$("quando").textContent="Não foi possível carregar: "+e.message}
 }
 async function entrar(sessao){
  $("login").hidden=!!sessao;$("app").hidden=!sessao;
- if(!sessao){dados=[];notas={};papel=null;lido=false;return}
+ if(!sessao){dados=[];notas={};espera={};papel=null;lido=false;return}
  const {data,error}=await sb.rpc("meu_papel");
  if(error||!data){await sb.auth.signOut();$("erro").textContent=error?error.message:"Este e-mail não está liberado no painel.";return}
  papel=data;$("abrir").hidden=papel!=="editor";await carregar();
