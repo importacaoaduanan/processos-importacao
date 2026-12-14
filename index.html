@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel de digitação</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--tx:#181b1f;--mut:#616a74;--ln:#dde1e6;--ok:#17663a;--okb:#e2f3e8;--wa:#855400;--wab:#fcefd0;--an:#14559b;--anb:#e1eefc}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121416;--card:#1b1e21;--tx:#eceef0;--mut:#9ba4ad;--ln:#2f343a;--ok:#8fd9ab;--okb:#173323;--wa:#f2cd74;--wab:#3b2e10;--an:#9fc8f6;--anb:#16304c}}
+:root[data-theme=dark]{--bg:#121416;--card:#1b1e21;--tx:#eceef0;--mut:#9ba4ad;--ln:#2f343a;--ok:#8fd9ab;--okb:#173323;--wa:#f2cd74;--wab:#3b2e10;--an:#9fc8f6;--anb:#16304c}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:20px 14px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:8px 12px}
+button{cursor:pointer}button.pri{background:var(--tx);color:var(--card);border-color:var(--tx)}
+h1{font-size:21px;margin:0}.mut{color:var(--mut);font-size:12px}
+header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+#modais{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}#modais button[aria-pressed=true]{background:var(--tx);color:var(--card)}
+#kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+#kpis button{text-align:left;padding:12px 14px;border-radius:12px}#kpis button[aria-pressed=true]{outline:2px solid var(--tx)}
+#kpis b{display:block;font-size:26px;line-height:1.1}
+.barra{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}#busca{flex:1;min-width:200px}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--ln);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:960px}
+th,td{padding:8px 10px;text-align:left;border-top:1px solid var(--ln);vertical-align:top}
+th{border-top:0;color:var(--mut);font-size:12px;white-space:nowrap}
+th button{border:0;background:none;padding:0;font-weight:600}
+td.d{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;white-space:nowrap;margin-right:4px}
+.ok{color:var(--ok);background:var(--okb)}.pend{color:var(--wa);background:var(--wab)}.novo{color:var(--an);background:var(--anb)}
+td input{width:180px;padding:4px 8px}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:14px;width:min(600px,92vw);padding:18px}
+#login{max-width:320px;margin:12vh auto;display:grid;gap:10px}#app[hidden],#login[hidden],button[hidden]{display:none}
+dialog::backdrop{background:#0008}textarea{width:100%;box-sizing:border-box}
+</style>
+</head>
+<body>
+<main>
+<form id="login" hidden><h1>Painel de digitação</h1>
+<input id="email" type="email" placeholder="E-mail" autocomplete="username" required aria-label="E-mail">
+<input id="senha" type="password" placeholder="Senha" autocomplete="current-password" required aria-label="Senha">
+<button class="pri">Entrar</button><p id="erro" role="alert"></p></form>
+<div id="app" hidden>
+<header><div><h1>Painel de digitação</h1><div class="mut" id="quando">Carregando…</div></div><div><button class="pri" id="abrir" type="button" hidden>Atualizar lista</button> <button id="sair" type="button">Sair</button></div></header>
+<div id="modais"></div>
+<div id="kpis"></div>
+<div class="barra">
+<input id="busca" type="search" placeholder="Referência, importador, house ou master" aria-label="Buscar">
+<select id="ordem" aria-label="Ordenar por">
+<option value="previsao">Ordenar: previsão de chegada</option>
+<option value="chegada">Ordenar: ordem de chegada no Brasil</option>
+<option value="abertura">Ordenar: abertura (mais recentes)</option>
+</select>
+</div>
+<div class="tw"><table><thead><tr><th>Processo</th><th>Situação</th><th>Importador</th><th><button type="button" data-o="previsao">Previsão ↕</button></th><th><button type="button" data-o="chegada">Chegada ↕</button></th><th><button type="button" data-o="abertura">Abertura ↕</button></th><th>House / Master</th><th>Descrição</th><th>Anotação</th></tr></thead><tbody id="tb"></tbody></table></div>
+<p class="mut" id="vazio"></p>
+<p class="mut">Pendente = processo sem NCM no relatório Follow-Up. Modal pela referência: AI aéreo, MI marítimo, MR rodoviário. Digitado = já tem NCM. Aberto recente = aberto hoje ou nos 3 dias anteriores.</p>
+<dialog id="dlg">
+<h1>Atualizar lista</h1>
+<p>No SigraWeb, gere o relatório <b>Follow-Up</b>. Depois escolha o Excel exportado, ou selecione a tabela inteira (com o cabeçalho), copie e cole abaixo.</p>
+<p><input type="file" id="arq" accept=".xlsx,.xls,.csv" aria-label="Arquivo do relatório"></p>
+<textarea id="colar" rows="6" placeholder="Ou cole aqui a tabela copiada" aria-label="Tabela copiada"></textarea>
+<p id="msg" role="status"></p>
+<p><button class="pri" id="enviar" type="button">Atualizar</button> <button id="fechar" type="button">Fechar</button></p>
+</dialog>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+// PREENCHA com os dados do seu projeto (Project Settings > API)
+const SUPABASE_URL="https://SEU-PROJETO.supabase.co";
+const SUPABASE_KEY="SUA-CHAVE-PUBLICA-anon-ou-publishable"; // NUNCA use a service_role/secret
+const $=id=>document.getElementById(id);
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let papel=null,dados=[],notas={},meta=null,filtro="todos",modal="Aéreo",confirmar="",lido=false;
+const z=n=>String(n).padStart(2,"0");
+const recente=p=>{if(!p.abertura)return false;const h=new Date();h.setHours(0,0,0,0);return (h-new Date(p.abertura.slice(0,10)+"T00:00"))/864e5<=3};
+const MODAIS=["Aéreo","Marítimo","Rodoviário","Todos"];
+const modalDe=p=>p.modal||(/^MR/i.test(p.ref)?"Rodoviário":/^MI|-Mar/i.test(p.ref)?"Marítimo":"Aéreo");
+const doModal=()=>dados.filter(p=>modal==="Todos"||modalDe(p)===modal);
+function abas(){const A=$("modais");A.textContent="";for(const m of MODAIS){const n=dados.filter(p=>!p.fora&&(m==="Todos"||modalDe(p)===m)).length;if(m==="Rodoviário"&&!n)continue;const b=el("button",m+" ("+n+")");b.type="button";b.setAttribute("aria-pressed",m===modal);b.onclick=()=>{modal=m;desenhar()};A.append(b)}}
+const F={todos:["no relatório",p=>!p.fora],pend:["pendentes de digitação",p=>!p.fora&&!p.ncm],ok:["já digitados",p=>!p.fora&&p.ncm],rec:["abertos recentemente",p=>!p.fora&&recente(p)],urg:["já chegaram sem digitar",p=>!p.fora&&!p.ncm&&p.chegada],fora:["saíram do relatório",p=>p.fora]};
+const br=d=>d?d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4):"–";
+function el(t,x,c){const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
+function kpis(){const K=$("kpis");K.textContent="";for(const k in F){const b=el("button");b.type="button";b.setAttribute("aria-pressed",k===filtro);b.append(el("b",doModal().filter(F[k][1]).length),el("span",F[k][0],"mut"));b.onclick=()=>{filtro=k;desenhar()};K.append(b)}}
+function desenhar(){
+ abas();kpis();
+ $("quando").textContent=meta?"Última atualização: "+meta.em:"Ainda sem atualização";
+ const q=$("busca").value.trim().toLowerCase(),o=$("ordem").value,T=$("tb");
+ const v=doModal().filter(F[filtro][1]).filter(p=>[p.ref,p.importador,p.house,p.master].join(" ").toLowerCase().includes(q));
+ v.sort((a,b)=>{if(o==="abertura")return (b.abertura||"").localeCompare(a.abertura||"");const x=a[o]||"9999",y=b[o]||"9999";return x.localeCompare(y)||(a.abertura||"").localeCompare(b.abertura||"")});
+ const foco=document.activeElement&&document.activeElement.dataset.id;if(foco)return;
+ T.textContent="";
+ for(const p of v){
+  const r=el("tr"),s=el("td");
+  s.append(el("span",p.ncm?"Digitado":"Pendente","tag "+(p.ncm?"ok":"pend")));if(recente(p))s.append(el("span","Recente","tag novo"));
+  const hm=el("td",p.house||"–");if(p.master)hm.append(el("div",p.master,"mut"));
+  const ab=el("td",br(p.abertura),"d");if(p.abertura&&p.abertura.length>10)ab.append(el("div",p.abertura.slice(11),"mut"));
+  const n=el("td"),i=el("input");i.disabled=papel!=="editor";i.value=notas[p.id]||"";i.dataset.id=p.id;i.setAttribute("aria-label","Anotação de "+p.ref);
+  i.onchange=async()=>{const {error}=await sb.from("anotacoes").upsert({ref:p.ref,texto:i.value,em:new Date().toISOString()});if(error){i.value=notas[p.id]||"";$("vazio").textContent="Não foi possível salvar a anotação."}else notas[p.id]=i.value};
+  i.onblur=()=>setTimeout(desenhar,0);n.append(i);
+  r.append(el("td",p.ref,"d"),s,el("td",p.importador),el("td",br(p.previsao),"d"),el("td",br(p.chegada),"d"),ab,hm,el("td",p.obs||"–"),n);T.append(r);
+ }
+ $("vazio").textContent=v.length?"":(lido?"Nenhum processo neste filtro.":"Carregando…");
+}
+function data(v,hora){
+ if(v instanceof Date){const d=new Date(v.getTime()+1000);return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())+(hora?" "+z(d.getHours())+":"+z(d.getMinutes()):"")}
+ const m=String(v||"").match(/(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}:\d{2}))?/);return m?m[3]+"-"+m[2]+"-"+m[1]+(hora&&m[4]?" "+m[4]:""):""}
+function ler(linhas){
+ const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/\s+/g," ").trim();
+ const h=linhas.findIndex(l=>l.some(c=>norm(c)==="N/REF.")&&l.some(c=>norm(c)==="NCMS"));
+ if(h<0)throw new Error("Não achei o cabeçalho com N/Ref. e NCMs.");
+ const c=linhas[h].map(norm),col=n=>c.indexOf(n);
+ const I={ref:col("N/REF."),importador:col("IMPORTADOR"),house:col("HOUSE"),previsao:col("DATA DA PREVISAO DE CHEGADA"),chegada:col("DATA DA CHEGADA NO BRASIL"),ncm:col("NCMS"),abertura:col("DATA DE ABERTURA DO PROCESSO"),master:col("MASTER"),obs:col("OBSERVACAO")};const im=col("MODAL");
+ if(Object.values(I).some(i=>i<0))throw new Error("Faltam colunas no relatório. Use o Follow-Up - Aéreo completo.");
+ const txt=v=>{const s=String(v==null?"":v).trim();return s==="-"?"":s};
+ return linhas.slice(h+1).map(l=>({ref:txt(l[I.ref]),importador:txt(l[I.importador]),house:txt(l[I.house]),previsao:data(l[I.previsao]),chegada:data(l[I.chegada]),ncm:txt(l[I.ncm]),abertura:data(l[I.abertura],true),master:txt(l[I.master]),obs:txt(l[I.obs]).slice(0,80),fora:false,...(im<0?{}:{modal:txt(l[im])})})).filter(p=>/^[A-Z]{1,3}-\d{2}\/\d+/i.test(p.ref));
+}
+async function enviar(){
+ const M=$("msg");
+ try{
+  const f=$("arq").files[0],t=$("colar").value;let linhas;
+  if(f){const wb=XLSX.read(await f.arrayBuffer(),{cellDates:true});linhas=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:""})}
+  else linhas=t.split(/\r?\n/).map(l=>l.split("\t"));
+  const novos=ler(linhas).map(({fora,...p})=>({...p,modal:p.modal||modalDe(p),previsao:p.previsao||null,chegada:p.chegada||null,abertura:p.abertura||null}));
+  if(!novos.length)throw new Error("Nenhum processo encontrado.");
+  const chave=novos.map(p=>p.ref).join();
+  $("enviar").disabled=true;M.textContent="Atualizando…";
+  const {data:res,error}=await sb.rpc("importar_processos",{p_linhas:novos,p_forcar:confirmar===chave});
+  if(error)throw error;
+  if(res.confirmar){confirmar=chave;M.textContent=res.confirmar+" processos sairiam da lista. Se o arquivo está completo, clique em Atualizar de novo."}
+  else{confirmar="";M.textContent=res.novos+" novo(s), "+res.total+" no arquivo, "+res.sairam+" saíram do relatório.";$("arq").value="";$("colar").value="";await carregar()}
+ }catch(e){M.textContent=e.message}
+ $("enviar").disabled=false;
+}
+$("abrir").onclick=()=>{$("msg").textContent="";$("dlg").showModal()};
+$("fechar").onclick=()=>$("dlg").close();
+$("enviar").onclick=enviar;
+$("busca").oninput=desenhar;$("ordem").onchange=desenhar;
+document.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{$("ordem").value=b.dataset.o;desenhar()});
+async function tudo(tabela){
+ let r=[];for(let de=0;;de+=1000){const {data,error}=await sb.from(tabela).select("*").order("ref").range(de,de+999);if(error)throw error;r=r.concat(data);if(data.length<1000)return r}
+}
+async function carregar(){
+ try{
+  const [ps,as,u]=await Promise.all([tudo("processos"),tudo("anotacoes"),sb.from("atualizacoes").select("em,por").order("id",{ascending:false}).limit(1)]);
+  if(u.error)throw u.error;
+  dados=ps.map(p=>({...p,id:p.ref,abertura:(p.abertura||"").replace("T"," ").slice(0,16),previsao:p.previsao||"",chegada:p.chegada||""}));
+  notas=Object.fromEntries(as.map(a=>[a.ref,a.texto]));
+  const x=u.data[0];meta=x?{em:new Date(x.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})+" por "+x.por}:null;
+  lido=true;desenhar();
+ }catch(e){$("quando").textContent="Não foi possível carregar: "+e.message}
+}
+async function entrar(sessao){
+ $("login").hidden=!!sessao;$("app").hidden=!sessao;
+ if(!sessao){dados=[];notas={};papel=null;lido=false;return}
+ const {data,error}=await sb.rpc("meu_papel");
+ if(error||!data){await sb.auth.signOut();$("erro").textContent=error?error.message:"Este e-mail não está liberado no painel.";return}
+ papel=data;$("abrir").hidden=papel!=="editor";await carregar();
+}
+$("login").onsubmit=async e=>{e.preventDefault();$("erro").textContent="";const {error}=await sb.auth.signInWithPassword({email:$("email").value,password:$("senha").value});if(error)$("erro").textContent="E-mail ou senha incorretos.";else $("senha").value=""};
+$("sair").onclick=()=>sb.auth.signOut();
+let atual=null;
+sb.auth.onAuthStateChange((_,s)=>{const u=s?s.user.id:"";if(u!==atual){atual=u;setTimeout(()=>entrar(s),0)}});
+setInterval(()=>{if(papel)carregar()},60000);
+addEventListener("focus",()=>{if(papel)carregar()});
+</script>
+</body>
+</html>
