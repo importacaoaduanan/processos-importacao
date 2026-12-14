@@ -30,15 +30,18 @@ td.d{white-space:nowrap;font-variant-numeric:tabular-nums}
 .ok{color:var(--ok);background:var(--okb)}.pend{color:var(--wa);background:var(--wab)}.novo{color:var(--an);background:var(--anb)}
 td input{width:180px;padding:4px 8px}
 dialog{background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:14px;width:min(600px,92vw);padding:18px}
-#app[hidden],button[hidden]{display:none}
+#login{max-width:320px;margin:12vh auto;display:grid;gap:10px}#app[hidden],#login[hidden],button[hidden]{display:none}
 dialog::backdrop{background:#0008}textarea{width:100%;box-sizing:border-box}
 </style>
 </head>
 <body>
 <main>
-<p id="erro" role="alert"></p>
+<form id="login" hidden><h1>Painel de digitação</h1>
+<input id="email" type="email" placeholder="E-mail" autocomplete="username" required aria-label="E-mail">
+<input id="senha" type="password" placeholder="Senha" autocomplete="current-password" required aria-label="Senha">
+<button class="pri">Entrar</button><p id="erro" role="alert"></p></form>
 <div id="app" hidden>
-<header><div><h1>Painel de digitação</h1><div class="mut" id="quando">Carregando…</div></div><div><button class="pri" id="abrir" type="button" hidden>Atualizar lista</button></div></header>
+<header><div><h1>Painel de digitação</h1><div class="mut" id="quando">Carregando…</div></div><div><button class="pri" id="abrir" type="button" hidden>Atualizar lista</button> <button id="sair" type="button">Sair</button></div></header>
 <div id="modais"></div>
 <div id="kpis"></div>
 <div class="barra">
@@ -69,8 +72,7 @@ dialog::backdrop{background:#0008}textarea{width:100%;box-sizing:border-box}
 const SUPABASE_URL="https://dcjekkjcontodoyyuudf.supabase.co";
 const SUPABASE_KEY="sb_publishable_l-c1r0Llb_2or2PHB3ON5g_JZkbQafu"; // NUNCA use a service_role/secret
 const $=id=>document.getElementById(id);
-const CHAVE=new URLSearchParams(location.hash.slice(1)).get("chave")||"";
-const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false},global:{headers:{"x-painel-chave":CHAVE}}});
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let papel=null,dados=[],notas={},meta=null,filtro="pend",modal="Aéreo",confirmar="",lido=false;
 const z=n=>String(n).padStart(2,"0");
 const recente=p=>{if(!p.abertura)return false;const h=new Date();h.setHours(0,0,0,0);return (h-new Date(p.abertura.slice(0,10)+"T00:00"))/864e5<=3};
@@ -145,26 +147,27 @@ async function tudo(tabela){
 }
 async function carregar(){
  try{
-  const [ps,as,u]=await Promise.all([tudo("processos"),tudo("anotacoes"),sb.from("atualizacoes").select("em").order("id",{ascending:false}).limit(1)]);
+  const [ps,as,u]=await Promise.all([tudo("processos"),tudo("anotacoes"),sb.from("atualizacoes").select("em,por").order("id",{ascending:false}).limit(1)]);
   if(u.error)throw u.error;
   dados=ps.map(p=>({...p,id:p.ref,abertura:(p.abertura||"").replace("T"," ").slice(0,16),previsao:p.previsao||"",chegada:p.chegada||""}));
   notas=Object.fromEntries(as.map(a=>[a.ref,a.texto]));
-  const x=u.data[0];meta=x?{em:new Date(x.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}:null;
+  const x=u.data[0];meta=x?{em:new Date(x.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})+" por "+x.por}:null;
   lido=true;desenhar();
  }catch(e){$("quando").textContent="Não foi possível carregar: "+e.message}
 }
-async function entrar(){
- const falha=m=>{$("erro").textContent=m};
- if(!CHAVE)return falha("Abra o painel pelo link completo, com a chave no final.");
+async function entrar(sessao){
+ $("login").hidden=!!sessao;$("app").hidden=!sessao;
+ if(!sessao){dados=[];notas={};papel=null;lido=false;return}
  const {data,error}=await sb.rpc("meu_papel");
- if(error)return falha("Não foi possível conectar: "+error.message);
- if(!data)return falha("Chave inválida. Peça o link atualizado.");
- papel=data;$("app").hidden=false;$("abrir").hidden=papel!=="editor";await carregar();
+ if(error||!data){await sb.auth.signOut();$("erro").textContent=error?error.message:"Este e-mail não está liberado no painel.";return}
+ papel=data;$("abrir").hidden=papel!=="editor";await carregar();
 }
-addEventListener("hashchange",()=>location.reload());
-entrar();
+$("login").onsubmit=async e=>{e.preventDefault();$("erro").textContent="";const {error}=await sb.auth.signInWithPassword({email:$("email").value,password:$("senha").value});if(error)$("erro").textContent="E-mail ou senha incorretos.";else $("senha").value=""};
+$("sair").onclick=()=>sb.auth.signOut();
+let atual=null;
+sb.auth.onAuthStateChange((_,s)=>{const u=s?s.user.id:"";if(u!==atual){atual=u;setTimeout(()=>entrar(s),0)}});
 setInterval(()=>{if(papel)carregar()},60000);
 addEventListener("focus",()=>{if(papel)carregar()});
 </script>
 </body>
-</html>sssssss
+</html>
