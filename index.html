@@ -28,20 +28,21 @@ th button{border:0;background:none;padding:0;font-weight:600}
 td.d{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;white-space:nowrap;margin-right:4px}
 .ok{color:var(--ok);background:var(--okb)}.pend{color:var(--wa);background:var(--wab)}.novo{color:var(--an);background:var(--anb)}
-td input{width:180px;padding:4px 8px}button.mini{font-size:12px;padding:3px 8px;margin-top:6px;white-space:nowrap;button.mini{font-size:12px;padding:3px 8px;margin-top:6px;white-space:nowrap;background:#d32f2f;color:#fff;border-color:#d32f2f}}
-dialog{background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:14px;width:min(600px,92vw);padding:18px}
-#login{max-width:320px;margin:12vh auto;display:grid;gap:10px}#app[hidden],#login[hidden],button[hidden]{display:none}
-dialog::backdrop{background:#0008}textarea{width:100%;box-sizing:border-box}
+td input{width:180px;padding:4px 8px}
+#login{max-width:320px;margin:12vh auto;display:grid;gap:10px}#login label{display:grid;gap:4px}#app[hidden],#login[hidden]{display:none}
 </style>
 </head>
 <body>
 <main>
-<form id="login" hidden><h1>Painel de digitação</h1>
-<input id="email" type="email" placeholder="E-mail" autocomplete="username" required aria-label="E-mail">
-<input id="senha" type="password" placeholder="Senha" autocomplete="current-password" required aria-label="Senha">
-<button class="pri">Entrar</button><p id="erro" role="alert"></p></form>
+<form id="login" hidden>
+<h1>Painel de digitação</h1>
+<label>E-mail<input id="email" type="email" autocomplete="username" required></label>
+<label>Senha<input id="senha" type="password" autocomplete="current-password" required></label>
+<button class="pri" type="submit">Entrar</button>
+</form>
+<p id="erro" role="alert"></p>
 <div id="app" hidden>
-<header><div><h1>Painel de digitação</h1><div class="mut" id="quando">Carregando…</div></div><div><button class="pri" id="abrir" type="button" hidden>Atualizar lista</button> <button id="sair" type="button">Sair</button></div></header>
+<header><div><h1>Painel de digitação</h1><div class="mut" id="quando">Carregando…</div></div><div><button id="sair" type="button">Sair</button></div></header>
 <div id="modais"></div>
 <div id="kpis"></div>
 <div class="barra">
@@ -54,99 +55,47 @@ dialog::backdrop{background:#0008}textarea{width:100%;box-sizing:border-box}
 </div>
 <div class="tw"><table><thead><tr><th>Processo</th><th>Situação</th><th>Importador</th><th><button type="button" data-o="previsao">Previsão ↕</button></th><th><button type="button" data-o="chegada">Chegada ↕</button></th><th><button type="button" data-o="abertura">Abertura ↕</button></th><th>House / Master</th><th>Descrição</th><th>Anotação</th></tr></thead><tbody id="tb"></tbody></table></div>
 <p class="mut" id="vazio"></p>
-<p class="mut">A digitar = processo sem NCM no relatório Follow-Up. Pendente = marcado à mão para sair da lista principal; escreva o motivo na anotação. Modal pela referência: AI aéreo, MI marítimo, MR rodoviário. Digitado = já tem NCM. Aberto recente = aberto hoje ou nos 3 dias anteriores. Processos abertos há mais de 3 meses ficam escondidos no filtro “antigos”; a busca encontra todos.</p>
-<dialog id="dlg">
-<h1>Atualizar lista</h1>
-<p>No SigraWeb, gere o relatório <b>Follow-Up</b>. Depois escolha o Excel exportado, ou selecione a tabela inteira (com o cabeçalho), copie e cole abaixo.</p>
-<p><input type="file" id="arq" accept=".xlsx,.xls,.csv" aria-label="Arquivo do relatório"></p>
-<textarea id="colar" rows="6" placeholder="Ou cole aqui a tabela copiada" aria-label="Tabela copiada"></textarea>
-<p id="msg" role="status"></p>
-<p><button class="pri" id="enviar" type="button">Atualizar</button> <button id="fechar" type="button">Fechar</button></p>
-</dialog>
+<p class="mut">A lista se atualiza sozinha a cada ~10 minutos a partir do SigraWeb. Pendente = processo sem NCM no relatório Follow-Up. Modal pela referência: AI aéreo, MI marítimo, MR rodoviário. Digitado = já tem NCM. Aberto recente = aberto hoje ou nos 3 dias anteriores.</p>
 </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 // PREENCHA com os dados do seu projeto (Project Settings > API)
 const SUPABASE_URL="https://dcjekkjcontodoyyuudf.supabase.co";
 const SUPABASE_KEY="sb_publishable_l-c1r0Llb_2or2PHB3ON5g_JZkbQafu"; // NUNCA use a service_role/secret
 const $=id=>document.getElementById(id);
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-let papel=null,dados=[],notas={},espera={},meta=null,filtro="pend",modal="Aéreo",confirmar="",lido=false;
+let papel=null,dados=[],notas={},meta=null,filtro="todos",modal="Aéreo",lido=false;
 const z=n=>String(n).padStart(2,"0");
 const recente=p=>{if(!p.abertura)return false;const h=new Date();h.setHours(0,0,0,0);return (h-new Date(p.abertura.slice(0,10)+"T00:00"))/864e5<=3};
 const MODAIS=["Aéreo","Marítimo","Rodoviário","Todos"];
 const modalDe=p=>p.modal||(/^MR/i.test(p.ref)?"Rodoviário":/^MI|-Mar/i.test(p.ref)?"Marítimo":"Aéreo");
 const doModal=()=>dados.filter(p=>modal==="Todos"||modalDe(p)===modal);
-function abas(){const A=$("modais");A.textContent="";for(const m of MODAIS){const n=dados.filter(p=>ativo(p)&&(m==="Todos"||modalDe(p)===m)).length;if(m==="Rodoviário"&&!n)continue;const b=el("button",m+" ("+n+")");b.type="button";b.setAttribute("aria-pressed",m===modal);b.onclick=()=>{modal=m;desenhar()};A.append(b)}}
-const corte=()=>{const d=new Date();d.setMonth(d.getMonth()-3);return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())};
-const antigo=p=>!!p.abertura&&p.abertura.slice(0,10)<corte();
-const ativo=p=>!p.fora&&!antigo(p)&&!espera[p.id];
-const F={pend:["a digitar",p=>ativo(p)&&!p.ncm],urg:["já chegaram sem digitar",p=>ativo(p)&&!p.ncm&&p.chegada],rec:["abertos recentemente",p=>ativo(p)&&recente(p)],ok:["já digitados",p=>ativo(p)&&p.ncm],todos:["todos os ativos",ativo],espera:["marcados como pendentes",p=>!!espera[p.id]],antigos:["antigos (+3 meses)",p=>!p.fora&&antigo(p)&&!espera[p.id]],fora:["saíram do relatório",p=>p.fora]};
+function abas(){const A=$("modais");A.textContent="";for(const m of MODAIS){const n=dados.filter(p=>!p.fora&&(m==="Todos"||modalDe(p)===m)).length;if(m==="Rodoviário"&&!n)continue;const b=el("button",m+" ("+n+")");b.type="button";b.setAttribute("aria-pressed",m===modal);b.onclick=()=>{modal=m;desenhar()};A.append(b)}}
+const F={todos:["no relatório",p=>!p.fora],pend:["pendentes de digitação",p=>!p.fora&&!p.ncm],ok:["já digitados",p=>!p.fora&&p.ncm],rec:["abertos recentemente",p=>!p.fora&&recente(p)],urg:["já chegaram sem digitar",p=>!p.fora&&!p.ncm&&p.chegada],fora:["saíram do relatório",p=>p.fora]};
 const br=d=>d?d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4):"–";
 function el(t,x,c){const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
 function kpis(){const K=$("kpis");K.textContent="";for(const k in F){const b=el("button");b.type="button";b.setAttribute("aria-pressed",k===filtro);b.append(el("b",doModal().filter(F[k][1]).length),el("span",F[k][0],"mut"));b.onclick=()=>{filtro=k;desenhar()};K.append(b)}}
 function desenhar(){
  abas();kpis();
- $("quando").textContent=meta?"Última atualização: "+meta.em:"Ainda sem atualização";
+ $("quando").textContent=meta?"Atualizado automaticamente · última vez: "+meta.em:"Aguardando a primeira atualização automática";
  const q=$("busca").value.trim().toLowerCase(),o=$("ordem").value,T=$("tb");
- const v=doModal().filter(q?()=>true:F[filtro][1]).filter(p=>[p.ref,p.importador,p.house,p.master].join(" ").toLowerCase().includes(q));
+ const v=doModal().filter(F[filtro][1]).filter(p=>[p.ref,p.importador,p.house,p.master].join(" ").toLowerCase().includes(q));
  v.sort((a,b)=>{if(o==="abertura")return (b.abertura||"").localeCompare(a.abertura||"");const x=a[o]||"9999",y=b[o]||"9999";return x.localeCompare(y)||(a.abertura||"").localeCompare(b.abertura||"")});
  const foco=document.activeElement&&document.activeElement.dataset.id;if(foco)return;
  T.textContent="";
  for(const p of v){
   const r=el("tr"),s=el("td");
-  s.append(el("span",p.ncm?"Digitado":"A digitar","tag "+(p.ncm?"ok":"pend")));if(espera[p.id])s.append(el("span","Pendente","tag pend"));if(recente(p))s.append(el("span","Recente","tag novo"));if(antigo(p))s.append(el("span","Antigo","tag pend"));if(p.fora)s.append(el("span","Saiu do relatório","tag pend"));
-  if(papel==="editor"){const m=el("button",espera[p.id]?"Voltar à lista":"Deixar pendente","mini");m.type="button";m.onclick=()=>marcar(p,!espera[p.id],m);const d=el("div");d.append(m);s.append(d)}
+  s.append(el("span",p.ncm?"Digitado":"Pendente","tag "+(p.ncm?"ok":"pend")));if(recente(p))s.append(el("span","Recente","tag novo"));
   const hm=el("td",p.house||"–");if(p.master)hm.append(el("div",p.master,"mut"));
   const ab=el("td",br(p.abertura),"d");if(p.abertura&&p.abertura.length>10)ab.append(el("div",p.abertura.slice(11),"mut"));
   const n=el("td"),i=el("input");i.disabled=papel!=="editor";i.value=notas[p.id]||"";i.dataset.id=p.id;i.setAttribute("aria-label","Anotação de "+p.ref);
   i.onchange=async()=>{const {error}=await sb.from("anotacoes").upsert({ref:p.ref,texto:i.value,em:new Date().toISOString()});if(error){i.value=notas[p.id]||"";$("vazio").textContent="Não foi possível salvar a anotação."}else notas[p.id]=i.value};
-  i.onblur=()=>setTimeout(desenhar,300);n.append(i);
+  i.onblur=()=>setTimeout(desenhar,0);n.append(i);
   r.append(el("td",p.ref,"d"),s,el("td",p.importador),el("td",br(p.previsao),"d"),el("td",br(p.chegada),"d"),ab,hm,el("td",p.obs||"–"),n);T.append(r);
  }
  $("vazio").textContent=v.length?"":(lido?"Nenhum processo neste filtro.":"Carregando…");
 }
-async function marcar(p,sim,botao){
- botao.disabled=true;
- const {error}=await sb.from("anotacoes").upsert({ref:p.ref,pendente:sim,em:new Date().toISOString()});
- if(error){botao.disabled=false;$("vazio").textContent="Não foi possível salvar. Rodou o marcar-pendente.sql?";return}
- espera[p.id]=sim;desenhar();
-}
-function data(v,hora){
- if(v instanceof Date){const d=new Date(v.getTime()+1000);return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())+(hora?" "+z(d.getHours())+":"+z(d.getMinutes()):"")}
- const m=String(v||"").match(/(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}:\d{2}))?/);return m?m[3]+"-"+m[2]+"-"+m[1]+(hora&&m[4]?" "+m[4]:""):""}
-function ler(linhas){
- const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/\s+/g," ").trim();
- const h=linhas.findIndex(l=>l.some(c=>norm(c)==="N/REF.")&&l.some(c=>norm(c)==="NCMS"));
- if(h<0)throw new Error("Não achei o cabeçalho com N/Ref. e NCMs.");
- const c=linhas[h].map(norm),col=n=>c.indexOf(n);
- const I={ref:col("N/REF."),importador:col("IMPORTADOR"),house:col("HOUSE"),previsao:col("DATA DA PREVISAO DE CHEGADA"),chegada:col("DATA DA CHEGADA NO BRASIL"),ncm:col("NCMS"),abertura:col("DATA DE ABERTURA DO PROCESSO"),master:col("MASTER"),obs:col("OBSERVACAO")};const im=col("MODAL");
- if(Object.values(I).some(i=>i<0))throw new Error("Faltam colunas no relatório. Use o Follow-Up - Aéreo completo.");
- const txt=v=>{const s=String(v==null?"":v).trim();return s==="-"?"":s};
- return linhas.slice(h+1).map(l=>({ref:txt(l[I.ref]),importador:txt(l[I.importador]),house:txt(l[I.house]),previsao:data(l[I.previsao]),chegada:data(l[I.chegada]),ncm:txt(l[I.ncm]),abertura:data(l[I.abertura],true),master:txt(l[I.master]),obs:txt(l[I.obs]).slice(0,80),fora:false,...(im<0?{}:{modal:txt(l[im])})})).filter(p=>/^[A-Z]{1,3}-\d{2}\/\d+/i.test(p.ref));
-}
-async function enviar(){
- const M=$("msg");
- try{
-  const f=$("arq").files[0],t=$("colar").value;let linhas;
-  if(f){const wb=XLSX.read(await f.arrayBuffer(),{cellDates:true});linhas=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:""})}
-  else linhas=t.split(/\r?\n/).map(l=>l.split("\t"));
-  const novos=ler(linhas).map(({fora,...p})=>({...p,modal:p.modal||modalDe(p),previsao:p.previsao||null,chegada:p.chegada||null,abertura:p.abertura||null}));
-  if(!novos.length)throw new Error("Nenhum processo encontrado.");
-  const chave=novos.map(p=>p.ref).join();
-  $("enviar").disabled=true;M.textContent="Atualizando…";
-  const {data:res,error}=await sb.rpc("importar_processos",{p_linhas:novos,p_forcar:confirmar===chave});
-  if(error)throw error;
-  if(res.confirmar){confirmar=chave;M.textContent=res.confirmar+" processos sairiam da lista. Se o arquivo está completo, clique em Atualizar de novo."}
-  else{confirmar="";M.textContent=res.novos+" novo(s), "+res.total+" no arquivo, "+res.sairam+" saíram do relatório.";$("arq").value="";$("colar").value="";await carregar()}
- }catch(e){M.textContent=e.message}
- $("enviar").disabled=false;
-}
-$("abrir").onclick=()=>{$("msg").textContent="";$("dlg").showModal()};
-$("fechar").onclick=()=>$("dlg").close();
-$("enviar").onclick=enviar;
 $("busca").oninput=desenhar;$("ordem").onchange=desenhar;
 document.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{$("ordem").value=b.dataset.o;desenhar()});
 async function tudo(tabela){
@@ -154,20 +103,20 @@ async function tudo(tabela){
 }
 async function carregar(){
  try{
-  const [ps,as,u]=await Promise.all([tudo("processos"),tudo("anotacoes"),sb.from("atualizacoes").select("em,por").order("id",{ascending:false}).limit(1)]);
+  const [ps,as,u]=await Promise.all([tudo("processos"),tudo("anotacoes"),sb.from("atualizacoes").select("em").order("id",{ascending:false}).limit(1)]);
   if(u.error)throw u.error;
   dados=ps.map(p=>({...p,id:p.ref,abertura:(p.abertura||"").replace("T"," ").slice(0,16),previsao:p.previsao||"",chegada:p.chegada||""}));
-  notas=Object.fromEntries(as.map(a=>[a.ref,a.texto]));espera=Object.fromEntries(as.map(a=>[a.ref,!!a.pendente]));
-  const x=u.data[0];meta=x?{em:new Date(x.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})+" por "+x.por}:null;
+  notas=Object.fromEntries(as.map(a=>[a.ref,a.texto]));
+  const x=u.data[0];meta=x?{em:new Date(x.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}:null;
   lido=true;desenhar();
  }catch(e){$("quando").textContent="Não foi possível carregar: "+e.message}
 }
 async function entrar(sessao){
  $("login").hidden=!!sessao;$("app").hidden=!sessao;
- if(!sessao){dados=[];notas={};espera={};papel=null;lido=false;return}
+ if(!sessao){dados=[];notas={};papel=null;lido=false;return}
  const {data,error}=await sb.rpc("meu_papel");
  if(error||!data){await sb.auth.signOut();$("erro").textContent=error?error.message:"Este e-mail não está liberado no painel.";return}
- papel=data;$("abrir").hidden=papel!=="editor";await carregar();
+ papel=data;await carregar();
 }
 $("login").onsubmit=async e=>{e.preventDefault();$("erro").textContent="";const {error}=await sb.auth.signInWithPassword({email:$("email").value,password:$("senha").value});if(error)$("erro").textContent="E-mail ou senha incorretos.";else $("senha").value=""};
 $("sair").onclick=()=>sb.auth.signOut();
